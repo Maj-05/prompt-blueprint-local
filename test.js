@@ -57,3 +57,22 @@ test('collection count and UTF-8 byte boundaries', () => {
   assert.deepEqual(readCollection(text),[])
   assert.throws(()=>readCollection(text+' '))
 })
+
+test('definitions share repeated names and report only missing values', () => {
+  const {definitions} = require('./engine')
+  const doc = parse('{{a}} {{b}} {{a}}')
+  const values = new Map([['a','{{b}}'],['b','  \n']])
+  assert.deepEqual(definitions(doc,values),[
+    {name:'a',count:2,missing:false},{name:'b',count:1,missing:true}
+  ])
+  assert.deepEqual(render(doc,values),{text:'{{b}} {{b}} {{b}}',missing:['b']})
+  assert.equal(definitions(doc).every(field => field.missing),true)
+  assert.deepEqual(definitions(parse('中文')),[])
+})
+test('invalid single documents cannot replace drafts and legacy files still work', () => {
+  assert.throws(()=>read('{{a()}}',false))
+  assert.throws(()=>read('{"template":"{{constructor}}"}',true))
+  const old = '{"templates":[{"name":"旧","template":"{{x}}"}]}'
+  assert.equal(saveCollection(readCollection(old)),old)
+  assert.equal(read('{"template":"{{x}}"}',true).values.size,0)
+})
