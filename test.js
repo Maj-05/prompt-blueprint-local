@@ -27,3 +27,33 @@ test('limits', () => {
   const entries = Array.from({length:25},(_,i)=>['x'+i,'字'.repeat(4000)])
   assert.throws(() => save(parse(entries.map(([k])=>'{{'+k+'}}').join('')),new Map(entries),true,true))
 })
+
+const {collection,readCollection,saveCollection,limit} = require('./engine')
+const sample = {name:'中文🌱',template:'字面 <b> $&\n{{title}}'}
+test('collection round trip excludes values', () => {
+  const items = [sample,{name:'  第二条 ',template:'测试'}]
+  const json = saveCollection(items,values)
+  assert.deepEqual(JSON.parse(json), {templates:[sample,{name:'第二条',template:'测试'}]})
+  assert.deepEqual(readCollection(json),collection(items))
+})
+test('invalid import leaves prior library intact', () => {
+  let current = [sample]
+  for (const bad of [null,{},[],{...sample,name:' 中文🌱 '},{...sample,name:'constructor'},
+    {...sample,name:'__proto__'},{...sample,name:'prototype'},{...sample,name:' '},
+    {...sample,name:'a'.repeat(65)},{name:'b',template:'{{a()}}'},
+    {name:'b',template:'ok',values:{}},{name:'b',template:'ok',['__proto__']:1}]) {
+    assert.throws(() => { current = readCollection(JSON.stringify({templates:[sample,bad]})) })
+  }
+  for (const bad of ['{','null','{"templates":[],"__proto__":{}}'])
+    assert.throws(() => { current = readCollection(bad) })
+  assert.deepEqual(current,[sample])
+})
+test('collection count and UTF-8 byte boundaries', () => {
+  const items = Array.from({length:32},(_,i)=>({...sample,name:String(i)}))
+  assert.equal(collection(items).length,32)
+  assert.throws(()=>collection([...items,sample]))
+  assert.throws(()=>collection(items.map(item=>({...item,template:'中'.repeat(3000)}))))
+  const text = '{"templates":[]}'.padEnd(limit)
+  assert.deepEqual(readCollection(text),[])
+  assert.throws(()=>readCollection(text+' '))
+})
